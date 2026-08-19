@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Sentinel Dashboard</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 2rem; background: #0f1115; color: #e6e8eb; }
+  h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+  .sub { color: #9aa3ad; margin-bottom: 1.5rem; font-size: 0.9rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+  .card { background: #171a21; border: 1px solid #262b35; border-radius: 10px; padding: 1rem; }
+  .card .label { font-size: 0.75rem; text-transform: uppercase; color: #9aa3ad; letter-spacing: 0.05em; }
+  .card .value { font-size: 1.6rem; font-weight: 600; margin-top: 0.25rem; }
+  table { width: 100%; border-collapse: collapse; background: #171a21; border-radius: 10px; overflow: hidden; }
+  th, td { padding: 0.6rem 0.8rem; text-align: left; border-bottom: 1px solid #262b35; font-size: 0.85rem; }
+  th { background: #1d212a; color: #9aa3ad; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  td.mono { font-family: ui-monospace, monospace; }
+  .badge { padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.7rem; font-weight: 600; }
+  .sev-critical { background: #3d1414; color: #f87171; }
+  .sev-high { background: #3d2814; color: #fb923c; }
+  .sev-medium { background: #3d3414; color: #facc15; }
+  .sev-low { background: #143d24; color: #4ade80; }
+  #status { color: #9aa3ad; font-size: 0.85rem; margin-top: 1rem; }
+  #error { color: #f87171; }
+</style>
+</head>
+<body>
+  <h1>Sentinel — Intrusion Detection Dashboard</h1>
+  <div class="sub">Ruby (rules + orchestration) &rarr; Rust (detection engine) &rarr; this view</div>
+
+  <div class="cards" id="cards"></div>
+  <table>
+    <thead>
+      <tr><th>Severity</th><th>Rule</th><th>IP</th><th>Matches</th><th>Sample path</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div id="status">Loading alerts.json…</div>
+
+<script>
+async function main() {
+  const statusEl = document.getElementById('status');
+  let data;
+  try {
+    const res = await fetch('/alerts.json');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+  } catch (err) {
+    statusEl.innerHTML = `<span id="error">Could not load alerts.json: ${err.message}. Run the pipeline first (see README).</span>`;
+    return;
+  }
+
+  const meta = data.meta || {};
+  const alerts = data.alerts || [];
+
+  const counts = { critical: 0, high: 0, medium: 0, low: 0 };
+  for (const a of alerts) {
+    if (counts[a.severity] !== undefined) counts[a.severity]++;
+  }
+
+  const cardsEl = document.getElementById('cards');
+  cardsEl.innerHTML = `
+    <div class="card"><div class="label">Total Alerts</div><div class="value">${alerts.length}</div></div>
+    <div class="card"><div class="label">Critical</div><div class="value">${counts.critical}</div></div>
+    <div class="card"><div class="label">High</div><div class="value">${counts.high}</div></div>
+    <div class="card"><div class="label">Medium</div><div class="value">${counts.medium}</div></div>
+    <div class="card"><div class="label">Lines Parsed</div><div class="value">${meta.parsed_lines ?? '—'}</div></div>
+  `;
+
+  const rowsEl = document.getElementById('rows');
+  rowsEl.innerHTML = alerts
+    .map(
+      (a) => `
+        <tr>
+          <td><span class="badge sev-${a.severity}">${a.severity}</span></td>
+          <td>${a.rule_id}</td>
+          <td class="mono">${a.ip}</td>
+          <td>${a.match_count}</td>
+          <td class="mono">${a.sample_path}</td>
+        </tr>`
+    )
+    .join('');
+
+  statusEl.textContent = `Loaded ${alerts.length} alert(s) from a ${meta.parsed_lines ?? '?'}-line log, engine ran in ${meta.elapsed_ms ?? '?'}ms.`;
+}
+
+main();
+</script>
+</body>
+</html>
